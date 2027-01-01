@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analyse Visuelle & Projection Financière — Élevage Porcin (2027–2030)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 1rem;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+    }
+    .tab-btn.active { background-color: #0f172a; color: #ffffff; }
+    .mode-btn.active {
+      background-color: #059669; color: #ffffff;
+      box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
+    }
+    th.draggable-col {
+      cursor: grab; user-select: none; position: relative;
+      transition: background-color 0.15s ease, opacity 0.15s ease;
+    }
+    th.draggable-col:active { cursor: grabbing; }
+    th.draggable-col.dragging { opacity: 0.45; background-color: #e2e8f0 !important; }
+    th.draggable-col.drop-left::before {
+      content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+      background-color: #10b981; border-radius: 2px; z-index: 20;
+    }
+    th.draggable-col.drop-right::after {
+      content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 4px;
+      background-color: #10b981; border-radius: 2px; z-index: 20;
+    }
+    .hidden-col-dropzone { border: 2px dashed #cbd5e1; transition: all 0.2s ease; }
+    .hidden-col-dropzone.drag-over { border-color: #ef4444; background-color: #fef2f2; color: #b91c1c; }
+  </style>
+</head>
+<body class="min-h-screen antialiased pb-16">
+  <!-- En-tête global -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 font-bold text-sm">EP</span>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight">Analyse Visuelle &amp; Projection Financière — Élevage Porcin (2027–2030)</h1>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 mt-1">
+          Base BDG 2030 • Calendrier MB corrigé • 7 porcs initiaux (1 vente en jan 2027) • Eau de puits, vitamines &amp; suivi sanitaire
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 bg-slate-800/80 p-1.5 rounded-xl border border-slate-700">
+        <button id="modeScientificBtn" type="button" class="mode-btn active px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-200 transition">
+          Ration scientifique révisée
+        </button>
+        <button id="modeManualBtn" type="button" class="mode-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-200 transition">
+          Ration actuelle / manuelle
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Paramètres & Éditeur Manuel -->
+    <section class="card p-5 sm:p-6">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-slate-100">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">Paramètres du Cheptel &amp; Éditeur des Rations Journalières</h2>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Mode actif : <strong id="activeRationModeLabel" class="text-emerald-700">Ration scientifique révisée (+15% pertes)</strong>
+          </p>
+        </div>
+        <div class="flex flex-wrap items-end gap-3">
+          <div>
+            <label for="pigletsInput" class="block text-xs font-semibold text-slate-600 mb-1">Porcelets / portée (2 truies)</label>
+            <div class="flex items-center gap-2">
+              <input id="pigletsInput" type="number" min="1" max="40" step="1" value="12"
+                class="w-20 px-3 py-1.5 text-sm font-semibold border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
+              <button id="applyPigletsBtn" type="button" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition">Appliquer</button>
+            </div>
+            <p id="pigletsError" class="hidden text-[11px] text-rose-600 mt-1">Entrez un entier ≥ 1.</p>
+          </div>
+          <div>
+            <label for="wastePercentInput" class="block text-xs font-semibold text-slate-600 mb-1">Pertes gaspillage (%)</label>
+            <div class="flex items-center gap-1.5">
+              <input id="wastePercentInput" type="number" min="0" max="100" step="0.5" value="15"
+                class="w-20 px-3 py-1.5 text-sm font-semibold border border-amber-300 bg-amber-50/50 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none" />
+              <span class="text-xs font-bold text-slate-500">%</span>
+            </div>
+          </div>
+          <div>
+            <label for="reservePercentInput" class="block text-xs font-semibold text-slate-600 mb-1">Trésorerie à conserver / mois</label>
+            <div class="flex items-center gap-1.5">
+              <input id="reservePercentInput" type="number" min="0" max="100" step="1" value="0"
+                class="w-20 px-3 py-1.5 text-sm font-semibold border border-emerald-300 bg-emerald-50/50 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" />
+              <span class="text-xs font-bold text-slate-500">%</span>
+            </div>
+          </div>
+          <button id="resetRationsBtn" type="button" class="px-3 py-1.5 border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-lg transition">
+            Réinitialiser manuel
+          </button>
+        </div>
+      </div>
+
+      <div id="rationInputsGrid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 mt-4"></div>
+    </section>
+
+    <!-- KPIs par porc / portée -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="card p-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Coût aliment / porc</p>
+        <p id="kpiCostPerPig" class="text-xl font-extrabold text-slate-900 mt-1">—</p>
+        <p id="kpiCostPerPigSub" class="text-xs text-slate-500 mt-0.5">Pertes incluses (+15 %)</p>
+      </div>
+      <div class="card p-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Coût aliment / portée</p>
+        <p id="kpiCostPerBatch" class="text-xl font-extrabold text-rose-600 mt-1">—</p>
+        <p id="kpiBatchSub" class="text-xs text-slate-500 mt-0.5">12 porcelets sevrés</p>
+      </div>
+      <div class="card p-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Truie allaitante (40 j)</p>
+        <p id="kpiLactatingSow" class="text-xl font-extrabold text-indigo-700 mt-1">—</p>
+        <p id="kpiLactatingSub" class="text-xs text-slate-500 mt-0.5">3 kg + 0,5 × 6 porcelets/truie</p>
+      </div>
+      <div class="card p-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Recette brute / portée</p>
+        <p id="kpiRevenuePerBatch" class="text-xl font-extrabold text-emerald-600 mt-1">—</p>
+        <p class="text-xs text-slate-500 mt-0.5">Prix moy. : 202 500 FCFA / porc</p>
+      </div>
+    </section>
+
+    <!-- Graphiques -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="card p-5 lg:col-span-2 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Évolution des Flux Financiers &amp; Trésorerie</h2>
+            <p class="text-xs text-slate-500">Inclut la réserve mensuelle conservée (% des ventes).</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button data-year="all" class="tab-btn active px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">Tout</button>
+            <button data-year="2027" class="tab-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">2027</button>
+            <button data-year="2028" class="tab-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">2028</button>
+            <button data-year="2029" class="tab-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">2029</button>
+            <button data-year="2030" class="tab-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">2030</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-600 mb-3">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="filterFeed" type="checkbox" checked class="accent-rose-600"> Aliment</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="filterSalary" type="checkbox" checked class="accent-rose-600"> Salaire technicien</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="filterExcept" type="checkbox" checked class="accent-amber-600"> Achats except.</label>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 text-xs">
+          <div class="bg-slate-50 rounded-lg p-2.5"><p class="text-slate-500 font-semibold">Dépenses (période)</p><p id="periodExpenses" class="font-extrabold text-rose-600 text-sm">—</p></div>
+          <div class="bg-slate-50 rounded-lg p-2.5"><p class="text-slate-500 font-semibold">Recettes des ventes</p><p id="periodRevenue" class="font-extrabold text-emerald-600 text-sm">—</p></div>
+          <div class="bg-slate-50 rounded-lg p-2.5"><p class="text-slate-500 font-semibold">Total apports requis</p><p id="periodApports" class="font-extrabold text-amber-600 text-sm">—</p></div>
+          <div class="bg-slate-50 rounded-lg p-2.5"><p class="text-slate-500 font-semibold">Trésorerie fin période</p><p id="periodEndBalance" class="font-extrabold text-slate-900 text-sm">—</p></div>
+        </div>
+        <div class="relative h-72 sm:h-80 w-full"><canvas id="financeChart"></canvas></div>
+      </div>
+
+      <div class="card p-5 flex flex-col">
+        <h2 class="text-base font-bold text-slate-900 mb-1">Courbe de Ration (kg / j / porc)</h2>
+        <p class="text-xs text-slate-500 mb-3">Scientifique révisée vs Manuelle (pertes incluses)</p>
+        <div class="relative h-72 sm:h-80 w-full flex-1"><canvas id="rationChart"></canvas></div>
+      </div>
+    </section>
+
+    <!-- Frise Chronologique des Mises Bas -->
+    <section class="card p-5 sm:p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">Frise Chronologique des Mises Bas Collectives (P1 à P8)</h2>
+          <p class="text-xs text-slate-500">Barre sombre = Mise bas • Indigo = Croissance (J40–J180) • Émeraude = Fenêtre de vente (J180–J210)</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="timelinePigletsInput" class="text-xs font-semibold text-slate-600">Moy. porcelets sevrés / portée :</label>
+          <input id="timelinePigletsInput" type="number" min="1" max="40" step="1" value="12"
+            class="w-16 px-2 py-1 text-sm font-bold border border-slate-300 rounded-lg text-center" />
+          <button id="applyTimelinePigletsBtn" type="button" class="px-2.5 py-1 bg-slate-900 text-white text-xs font-semibold rounded-lg">OK</button>
+        </div>
+      </div>
+      <div class="flex justify-between text-[10px] font-bold text-slate-400 mb-2 pl-[16%]">
+        <span>2027</span><span>2028</span><span>2029</span><span>2030</span>
+      </div>
+      <div id="batchesTimelineBar" class="space-y-2 mb-5"></div>
+      <div id="batchesTimeline" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+    </section>
+
+    <!-- Tableau Mensuel Interactif -->
+    <section class="card p-5 sm:p-6">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">Tableau Mensuel Interactif</h2>
+          <p id="tableFilterSubtitle" class="text-xs text-slate-500">Affichage filtré sur : Toutes les années (48 mois)</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <label class="inline-flex items-center gap-1 font-semibold"><input type="checkbox" class="year-multi-cb accent-slate-900" value="2027" checked> 2027</label>
+          <label class="inline-flex items-center gap-1 font-semibold"><input type="checkbox" class="year-multi-cb accent-slate-900" value="2028" checked> 2028</label>
+          <label class="inline-flex items-center gap-1 font-semibold"><input type="checkbox" class="year-multi-cb accent-slate-900" value="2029" checked> 2029</label>
+          <label class="inline-flex items-center gap-1 font-semibold"><input type="checkbox" class="year-multi-cb accent-slate-900" value="2030" checked> 2030</label>
+          <button id="selectAllYearsBtn" type="button" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700">Toutes</button>
+        </div>
+      </div>
+
+      <div id="hiddenColumnsDropzone" class="hidden-col-dropzone rounded-xl p-3 mb-4 flex flex-wrap items-center gap-2 text-xs text-slate-500 bg-slate-50">
+        <span class="font-semibold text-slate-600">Colonnes masquées (glissez un titre ici ou hors du tableau pour masquer, cliquez pour restaurer) :</span>
+        <div id="hiddenColumnsList" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="min-w-full text-xs">
+          <thead class="bg-slate-100 text-slate-700 border-b border-slate-200">
+            <tr id="monthlyTableHeadRow"></tr>
+          </thead>
+          <tbody id="monthlyTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Simulateur des Apports à Financer -->
+    <section class="card p-5 sm:p-6 bg-amber-50/30 border-amber-200">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">Somme des Apports à Financer sur Période</h2>
+          <p class="text-xs text-slate-500">Cumule automatiquement chaque mois où le solde avant apport passe en négatif.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <label class="font-semibold text-slate-600">Du</label>
+          <select id="apportStartMonth" class="px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-semibold"></select>
+          <label class="font-semibold text-slate-600">au</label>
+          <select id="apportEndMonth" class="px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-semibold"></select>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white border border-amber-200 rounded-xl p-4 shadow-sm">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Somme totale des apports</p>
+          <p id="apportTotalSum" class="text-2xl font-extrabold text-amber-600 mt-1">0 FCFA</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Nombre de mois déficitaires</p>
+          <p id="apportDeficitMonths" class="text-2xl font-extrabold text-slate-900 mt-1">0 mois</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Pic d’apport mensuel</p>
+          <p id="apportPeakValue" class="text-2xl font-extrabold text-rose-600 mt-1">0 FCFA</p>
+          <p id="apportPeakMonth" class="text-xs text-slate-500 mt-0.5">—</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const MONTHS_FR = ["Jan", "Fév", "Mar", "Avr", "Mai", "Jun", "Jul", "Aoû", "Sep", "Oct", "Nov", "Déc"];
+    const INITIAL_CASH = 400000;
+    const TECH_SALARY = 60000;
+    const AVG_SALE_PRICE = 202500;
+    const FEED_PRICE_BOOSTER = 600;
+    const FEED_PRICE_GROWER = 545;
+    const FEED_PRICE_FINISHER = 260;
+
+    // Base BDG 2030 : 7 porcs initiaux en janvier 2027 avec 1 vente prévue en janvier 2027
+    const BDG_2030_SALES = {
+      "2027-01": 1, "2027-02": 0, "2027-03": 0, "2027-04": 0, "2027-05": 0, "2027-06": 0,
+      "2027-07": 0, "2027-08": 0, "2027-09": 0, "2027-10": 0, "2027-11": 4, "2027-12": 4,
+      "2028-01": 4, "2028-02": 0, "2028-03": 0, "2028-04": 0, "2028-05": 4, "2028-06": 4,
+      "2028-07": 4, "2028-08": 0, "2028-09": 0, "2028-10": 0, "2028-11": 0, "2028-12": 4,
+      "2029-01": 4, "2029-02": 4, "2029-03": 0, "2029-04": 0, "2029-05": 0, "2029-06": 4,
+      "2029-07": 4, "2029-08": 4, "2029-09": 0, "2029-10": 0, "2029-11": 0, "2029-12": 4,
+      "2030-01": 4, "2030-02": 4, "2030-03": 0, "2030-04": 0, "2030-05": 0, "2030-06": 4,
+      "2030-07": 4, "2030-08": 4, "2030-09": 0, "2030-10": 0, "2030-11": 0, "2030-12": 4
+    };
+
+    const RATION_PHASES = [
+      { id: "p1", label: "J7–J40", sub: "Sous-mère", price: FEED_PRICE_BOOSTER, scientific: 0.10, current: 0.10, days: 34, minDay: 7, maxDay: 40 },
+      { id: "p2", label: "J40–J60", sub: "Post-sevrage 1", price: FEED_PRICE_GROWER, scientific: 0.55, current: 0.50, days: 20, minDay: 41, maxDay: 60 },
+      { id: "p3", label: "J60–J90", sub: "Post-sevrage 2", price: FEED_PRICE_GROWER, scientific: 1.10, current: 1.00, days: 30, minDay: 61, maxDay: 90 },
+      { id: "p4", label: "J90–J120", sub: "Croissance 1", price: FEED_PRICE_FINISHER, scientific: 1.75, current: 1.70, days: 30, minDay: 91, maxDay: 120 },
+      { id: "p5", label: "J120–J150", sub: "Croissance 2", price: FEED_PRICE_FINISHER, scientific: 2.15, current: 2.00, days: 30, minDay: 121, maxDay: 150 },
+      { id: "p6", label: "J150–J180", sub: "Finition 1", price: FEED_PRICE_FINISHER, scientific: 2.60, current: 2.50, days: 30, minDay: 151, maxDay: 180 },
+      { id: "p7", label: "J180–J210", sub: "Finition 2", price: FEED_PRICE_FINISHER, scientific: 2.85, current: 2.80, days: 30, minDay: 181, maxDay: 210 }
+    ];
+
+    const BATCH_BIRTHS = [
+      { id: "P1", birth: "2027-04-11", salesWindow: "2027-11 à 2028-01" },
+      { id: "P2", birth: "2027-10-07", salesWindow: "2028-05 à 2028-07" },
+      { id: "P3", birth: "2028-05-08", salesWindow: "2028-12 à 2029-02" },
+      { id: "P4", birth: "2028-11-06", salesWindow: "2029-06 à 2029-08" },
+      { id: "P5", birth: "2029-05-09", salesWindow: "2029-12 à 2030-02" },
+      { id: "P6", birth: "2029-11-06", salesWindow: "2030-06 à 2030-08" },
+      { id: "P7", birth: "2030-05-09", salesWindow: "2030-12 à 2031-02" },
+      { id: "P8", birth: "2030-11-06", salesWindow: "2031-06 à 2031-08" }
+    ];
+
+    const EXCEPTIONAL_EXPENSES = { "2028-01": 800000 };
+
+    let rationMode = "scientific";
+    let manualRations = RATION_PHASES.reduce((acc, p) => { acc[p.id] = p.current; return acc; }, {});
+    let wastePercent = 15;
+    let WASTE_MARGIN = 1 + wastePercent / 100;
+    let reservePercent = 0;
+    let pigletsPerBatch = 12;
+    let currentSelectedYear = "all";
+    let selectedTableYears = new Set([2027, 2028, 2029, 2030]);
+    let PROJECTION = [];
+    let financeChartInstance = null;
+    let rationChartInstance = null;
+
+    const DEFAULT_COLUMNS = [
+      { id: "label", label: "Mois", align: "left" },
+      { id: "herd", label: "Cheptel (fin mois)", align: "center" },
+      { id: "salesCount", label: "Ventes prévues", align: "center" },
+      { id: "feedKg", label: "Aliment (kg)", align: "right" },
+      { id: "feedCost", label: "Dép. Aliment", align: "right" },
+      { id: "salary", label: "Salaire", align: "right" },
+      { id: "exceptional", label: "Achats except.", align: "right" },
+      { id: "revenue", label: "Recettes des ventes", align: "right" },
+      { id: "flux", label: "Flux mensuel", align: "right" },
+      { id: "balance", label: "Trésorerie (compte)", align: "right" },
+      { id: "apport", label: "Apport nécessaire", align: "right" }
+    ];
+    let columnOrder = DEFAULT_COLUMNS.map(c => c.id);
+    let hiddenColumns = new Set();
+    let draggedColId = null;
+
+    function money(val) {
+      return Math.round(val || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " FCFA";
+    }
+    function moneyShort(val) {
+      const n = Math.round(val || 0);
+      if (Math.abs(n) >= 1000000) return (n / 1000000).toFixed(2).replace(".", ",") + " M";
+      if (Math.abs(n) >= 1000) return Math.round(n / 1000) + "k";
+      return String(n);
+    }
+    function getActiveRation(phase) {
+      return rationMode === "scientific" ? phase.scientific : (manualRations[phase.id] ?? phase.current);
+    }
+    function parseUTC(dateStr) {
+      const [y, m, d] = dateStr.split("-").map(Number);
+      return new Date(Date.UTC(y, m - 1, d));
+    }
+    function getPigDailyFeedCost(ageDays) {
+      if (ageDays < 7 || ageDays > 210) return { kg: 0, cost: 0 };
+      const phase = RATION_PHASES.find(p => ageDays >= p.minDay && ageDays <= p.maxDay);
+      if (!phase) return { kg: 0, cost: 0 };
+      const kg = getActiveRation(phase);
+      return { kg, cost: kg * phase.price };
+    }
+
+    function computeMonthlyProjection() {
+      const includeFeed = document.getElementById("filterFeed")?.checked ?? true;
+      const includeSalary = document.getElementById("filterSalary")?.checked ?? true;
+      const includeExcept = document.getElementById("filterExcept")?.checked ?? true;
+
+      const births = BATCH_BIRTHS.map(b => ({ id: b.id, date: parseUTC(b.birth) }));
+      const rows = [];
+      let runningCash = INITIAL_CASH;
+      let cumulativeBirths = 0;
+      let cumulativeSold = 0;
+      const countedBirths = new Set();
+
+      for (let year = 2027; year <= 2030; year++) {
+        for (let month = 0; month < 12; month++) {
+          const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+          const key = `${year}-${String(month + 1).padStart(2, "0")}`;
+          let monthFeedKgBase = 0;
+          let monthFeedCostBase = 0;
+
+          for (let d = 1; d <= daysInMonth; d++) {
+            const current = new Date(Date.UTC(year, month, d));
+            let isLactating = false;
+            for (const b of births) {
+              const diffDays = Math.floor((current - b.date) / 86400000);
+              if (diffDays >= 0 && diffDays < 40) { isLactating = true; break; }
+            }
+            const lactatingPerSow = 3.0 + 0.5 * (pigletsPerBatch / 2);
+            const reproKg = (isLactating ? 2 * lactatingPerSow : 2 * 2.5) + 3.0;
+            monthFeedKgBase += reproKg;
+            monthFeedCostBase += reproKg * FEED_PRICE_FINISHER;
+
+            for (const b of births) {
+              const ageDays = Math.floor((current - b.date) / 86400000);
+              if (ageDays >= 7 && ageDays <= 210) {
+                const { kg, cost } = getPigDailyFeedCost(ageDays);
+                monthFeedKgBase += kg * pigletsPerBatch;
+                monthFeedCostBase += cost * pigletsPerBatch;
+              }
+            }
+          }
+
+          const endOfMonth = new Date(Date.UTC(year, month, daysInMonth));
+          for (const b of births) {
+            if (!countedBirths.has(b.id) && endOfMonth >= b.date) {
+              countedBirths.add(b.id);
+              cumulativeBirths += pigletsPerBatch;
+            }
+          }
+
+          const salesCount = BDG_2030_SALES[key] ?? 0;
+          cumulativeSold += salesCount;
+          const growingCount = Math.max(0, 4 + cumulativeBirths - cumulativeSold);
+          const herdTotal = 3 + growingCount;
+
+          const feedKg = monthFeedKgBase * WASTE_MARGIN;
+          const feedCost = includeFeed ? monthFeedCostBase * WASTE_MARGIN : 0;
+          const salary = includeSalary ? TECH_SALARY : 0;
+          const exceptional = includeExcept ? (EXCEPTIONAL_EXPENSES[key] || 0) : 0;
+          const revenue = salesCount * AVG_SALE_PRICE;
+
+          const totalExpenses = feedCost + salary + exceptional;
+          const flux = revenue - totalExpenses;
+          const monthlyReserve = revenue * (reservePercent / 100);
+          const preCash = runningCash + flux - monthlyReserve;
+          const apport = preCash < 0 ? Math.abs(preCash) : 0;
+          runningCash = preCash + apport + monthlyReserve;
+
+          rows.push({
+            key, year, month, label: `${MONTHS_FR[month]} ${year}`,
+            herdTotal, growingCount, salesCount, feedKg, feedCost, salary, exceptional,
+            totalExpenses, revenue, flux, balance: runningCash, apport, monthlyReserve
+          });
+        }
+      }
+      return rows;
+    }
+
+    function renderRationInputsGrid() {
+      const grid = document.getElementById("rationInputsGrid");
+      const modeLabel = document.getElementById("activeRationModeLabel");
+      if (modeLabel) {
+        modeLabel.textContent = rationMode === "scientific"
+          ? `Ration scientifique révisée (+${wastePercent}% pertes)`
+          : `Ration actuelle / manuelle (+${wastePercent}% pertes)`;
+      }
+      if (!grid) return;
+      grid.innerHTML = RATION_PHASES.map(p => {
+        const val = getActiveRation(p);
+        const withWaste = (val * WASTE_MARGIN).toFixed(2);
+        const isDisabled = rationMode === "scientific";
+        return `
+          <div class="rounded-xl border ${isDisabled ? "border-emerald-200 bg-emerald-50/40" : "border-slate-200 bg-white"} p-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-800">${p.label}</span>
+              <span class="text-[10px] text-slate-500">${p.price} F</span>
+            </div>
+            <p class="text-[10px] text-slate-500 mb-1.5">${p.sub}</p>
+            <input type="number" step="0.05" min="0" data-phase-id="${p.id}" value="${val.toFixed(2)}" ${isDisabled ? "disabled" : ""}
+              class="ration-phase-input w-full px-2 py-1 text-xs font-bold rounded-lg border ${isDisabled ? "border-emerald-200 bg-emerald-50 text-emerald-900 cursor-not-allowed" : "border-slate-300 bg-white focus:ring-2 focus:ring-emerald-500"} outline-none" />
+            <p class="text-[10px] font-semibold text-amber-700 mt-1">+${wastePercent}% pertes : ${withWaste} kg/j</p>
+          </div>
+        `;
+      }).join("");
+      grid.querySelectorAll(".ration-phase-input").forEach(inp => {
+        inp.addEventListener("input", (e) => {
+          const id = e.target.getAttribute("data-phase-id");
+          const num = parseFloat(e.target.value);
+          if (isNaN(num) || num < 0) return;
+          manualRations[id] = num;
+          PROJECTION = computeMonthlyProjection();
+          updateBatchKPIs();
+          renderRationChart();
+          updateDashboard(currentSelectedYear);
+          const pTag = e.target.parentElement.querySelector("p.text-amber-700");
+          if (pTag) pTag.textContent = `+${wastePercent}% pertes : ${(num * WASTE_MARGIN).toFixed(2)} kg/j`;
+        });
+      });
+    }
+
+    function updateBatchKPIs() {
+      let costPerPigBase = 0;
+      for (const p of RATION_PHASES) costPerPigBase += getActiveRation(p) * p.days * p.price;
+      const costPerPig = costPerPigBase * WASTE_MARGIN;
+      const costPerBatch = costPerPig * pigletsPerBatch;
+      const revenuePerBatch = AVG_SALE_PRICE * pigletsPerBatch;
+      const perSowPiglets = pigletsPerBatch / 2;
+      const lactatingKg = 3.0 + 0.5 * perSowPiglets;
+
+      document.getElementById("kpiCostPerPig").textContent = money(costPerPig);
+      document.getElementById("kpiCostPerPigSub").textContent = `Pertes incluses (+${wastePercent} %)`;
+      document.getElementById("kpiCostPerBatch").textContent = money(costPerBatch);
+      document.getElementById("kpiBatchSub").textContent = `${pigletsPerBatch} porcelets sevrés`;
+      document.getElementById("kpiLactatingSow").textContent = `${lactatingKg.toFixed(1).replace(".", ",")} kg/j`;
+      document.getElementById("kpiLactatingSub").textContent = `3 kg + 0,5 × ${perSowPiglets.toFixed(1).replace(/\.0$/, "")} porcelets/truie`;
+      document.getElementById("kpiRevenuePerBatch").textContent = money(revenuePerBatch);
+    }
+
+    function renderFinanceChart(filtered) {
+      const ctx = document.getElementById("financeChart").getContext("2d");
+      if (financeChartInstance) financeChartInstance.destroy();
+      financeChartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: filtered.map(r => r.label),
+          datasets: [
+            { type: "line", label: "Solde Trésorerie cumulé", data: filtered.map(r => Math.round(r.balance)), borderColor: "#0f172a", backgroundColor: "#0f172a", borderWidth: 2.5, tension: 0.3, pointRadius: 2.5, yAxisID: "y" },
+            { label: "Dépenses (Aliment + Salaire + Except.)", data: filtered.map(r => Math.round(r.totalExpenses)), backgroundColor: "rgba(244, 63, 94, 0.8)", borderRadius: 4, yAxisID: "y" },
+            { label: "Recettes des ventes", data: filtered.map(r => Math.round(r.revenue)), backgroundColor: "rgba(16, 185, 129, 0.85)", borderRadius: 4, yAxisID: "y" }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+          plugins: { legend: { position: "top", labels: { usePointStyle: true, boxWidth: 8, font: { size: 11 } } }, tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${money(ctx.parsed.y)}` } } },
+          scales: { y: { beginAtZero: true, ticks: { callback: (v) => moneyShort(v) }, grid: { color: "#f1f5f9" } }, x: { grid: { display: false }, ticks: { maxRotation: 45, minRotation: 0, font: { size: 10 } } } }
+        }
+      });
+    }
+
+    function renderRationChart() {
+      const ctx = document.getElementById("rationChart").getContext("2d");
+      if (rationChartInstance) rationChartInstance.destroy();
+      rationChartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: RATION_PHASES.map(p => p.label),
+          datasets: [
+            { label: `Scientifique (+${wastePercent}%)`, data: RATION_PHASES.map(p => +(p.scientific * WASTE_MARGIN).toFixed(2)), borderColor: "#059669", backgroundColor: "rgba(5, 150, 105, 0.12)", fill: true, tension: 0.35, borderWidth: 2.5 },
+            { label: `Manuelle (+${wastePercent}%)`, data: RATION_PHASES.map(p => +((manualRations[p.id] ?? p.current) * WASTE_MARGIN).toFixed(2)), borderColor: "#f59e0b", backgroundColor: "transparent", borderDash: [5, 5], tension: 0.35, borderWidth: 2 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom", labels: { font: { size: 11 } } } },
+          scales: { y: { beginAtZero: true, title: { display: true, text: "kg / jour / porc", font: { size: 11 } }, grid: { color: "#f1f5f9" } }, x: { grid: { display: false }, ticks: { font: { size: 10 } } } }
+        }
+      });
+    }
+
+    function renderBatchesTimeline() {
+      const container = document.getElementById("batchesTimeline");
+      const barContainer = document.getElementById("batchesTimelineBar");
+      const timelineInput = document.getElementById("timelinePigletsInput");
+      if (timelineInput && document.activeElement !== timelineInput) timelineInput.value = String(pigletsPerBatch);
+
+      const startMs = Date.UTC(2027, 0, 1);
+      const endMs = Date.UTC(2030, 11, 31);
+      const totalSpan = endMs - startMs;
+      const fmt = (dt) => `${String(dt.getUTCDate()).padStart(2, "0")}/${String(dt.getUTCMonth() + 1).padStart(2, "0")}/${dt.getUTCFullYear()}`;
+      const perSow = (pigletsPerBatch / 2).toFixed(1).replace(/\.0$/, "");
+
+      if (barContainer) {
+        barContainer.innerHTML = BATCH_BIRTHS.map(b => {
+          const birth = parseUTC(b.birth);
+          const weaning = new Date(birth.getTime() + 40 * 86400000);
+          const saleStart = new Date(birth.getTime() + 180 * 86400000);
+          const saleEnd = new Date(birth.getTime() + 210 * 86400000);
+          const leftPct = Math.max(0, Math.min(100, ((birth.getTime() - startMs) / totalSpan) * 100));
+          const weanPct = Math.max(0, Math.min(100, ((weaning.getTime() - startMs) / totalSpan) * 100));
+          const saleStartPct = Math.max(0, Math.min(100, ((saleStart.getTime() - startMs) / totalSpan) * 100));
+          const saleWidthPct = Math.max(2, Math.min(100 - saleStartPct, ((saleEnd.getTime() - saleStart.getTime()) / totalSpan) * 100));
+          return `
+            <div class="grid grid-cols-12 items-center gap-2 text-[11px]">
+              <div class="col-span-3 sm:col-span-2 font-bold text-slate-800 whitespace-nowrap">${b.id} <span class="text-emerald-700 font-semibold">(${pigletsPerBatch} porcs)</span></div>
+              <div class="col-span-9 sm:col-span-10 relative h-5 rounded-full bg-slate-200/80 overflow-hidden">
+                <div title="Mise bas ${b.id} : ${fmt(birth)}" style="left:${leftPct.toFixed(2)}%" class="absolute top-0 bottom-0 w-1.5 bg-slate-900 z-10"></div>
+                <div title="Sevrage J40 : ${fmt(weaning)}" style="left:${weanPct.toFixed(2)}%; width:${Math.max(1.5, saleStartPct - weanPct).toFixed(2)}%" class="absolute top-1 bottom-1 rounded bg-indigo-400/70"></div>
+                <div title="Fenêtre vente J180–J210 : ${fmt(saleStart)} – ${fmt(saleEnd)}" style="left:${saleStartPct.toFixed(2)}%; width:${saleWidthPct.toFixed(2)}%" class="absolute top-0.5 bottom-0.5 rounded bg-emerald-500"></div>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      if (!container) return;
+      container.innerHTML = BATCH_BIRTHS.map(b => {
+        const d = parseUTC(b.birth);
+        const weaning = new Date(d.getTime() + 40 * 86400000);
+        return `
+          <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <div class="flex items-center justify-between mb-1">
+              <span class="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-bold">${b.id}</span>
+              <span class="text-[11px] font-semibold text-emerald-700">${pigletsPerBatch} sevrés (${perSow}/truie)</span>
+            </div>
+            <p class="text-[11px] text-slate-600">MB : <strong>${fmt(d)}</strong></p>
+            <p class="text-[11px] text-slate-600">Sevrage (J40) : <strong>${fmt(weaning)}</strong></p>
+            <p class="text-[11px] text-slate-600">Ventes : <strong>${b.salesWindow}</strong></p>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderHiddenColumnsList() {
+      const list = document.getElementById("hiddenColumnsList");
+      if (!list) return;
+      if (hiddenColumns.size === 0) {
+        list.innerHTML = `<span class="italic text-slate-400">Aucune colonne masquée</span>`;
+        return;
+      }
+      list.innerHTML = Array.from(hiddenColumns).map(id => {
+        const col = DEFAULT_COLUMNS.find(c => c.id === id);
+        return `<button type="button" data-restore-col="${id}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 text-slate-700 font-semibold transition shadow-sm"><span>${col.label}</span><span class="text-emerald-600 font-bold">+</span></button>`;
+      }).join("");
+      list.querySelectorAll("[data-restore-col]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          hiddenColumns.delete(btn.getAttribute("data-restore-col"));
+          renderHiddenColumnsList();
+          renderMonthlyTable();
+        });
+      });
+    }
+
+    function renderMonthlyTable() {
+      const headRow = document.getElementById("monthlyTableHeadRow");
+      const tbody = document.getElementById("monthlyTableBody");
+      const subtitle = document.getElementById("tableFilterSubtitle");
+      const visibleCols = columnOrder.filter(id => !hiddenColumns.has(id)).map(id => DEFAULT_COLUMNS.find(c => c.id === id));
+      const rows = PROJECTION.filter(r => selectedTableYears.has(r.year));
+
+      if (subtitle) {
+        const yrs = Array.from(selectedTableYears).sort();
+        subtitle.textContent = yrs.length === 4
+          ? `Affichage filtré sur : Toutes les années (${rows.length} mois)`
+          : yrs.length === 0 ? "Aucune année sélectionnée"
+            : `Affichage filtré sur : Année${yrs.length > 1 ? "s" : ""} ${yrs.join(", ")} (${rows.length} mois)`;
+      }
+
+      headRow.innerHTML = visibleCols.map(c => `<th draggable="true" data-col-id="${c.id}" class="draggable-col py-3 px-3 font-semibold whitespace-nowrap text-${c.align}">${c.label}</th>`).join("");
+      headRow.querySelectorAll("th.draggable-col").forEach(th => {
+        th.addEventListener("dragstart", (e) => {
+          draggedColId = th.getAttribute("data-col-id");
+          th.classList.add("dragging");
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", draggedColId);
+        });
+        th.addEventListener("dragend", (e) => {
+          th.classList.remove("dragging");
+          headRow.querySelectorAll("th").forEach(el => el.classList.remove("drop-left", "drop-right"));
+          const tableRect = headRow.closest("table").getBoundingClientRect();
+          if (e.clientY < tableRect.top - 15 || e.clientY > tableRect.bottom + 15 || e.clientX < tableRect.left - 15 || e.clientX > tableRect.right + 15) {
+            if (draggedColId && columnOrder.filter(id => !hiddenColumns.has(id)).length > 1) {
+              hiddenColumns.add(draggedColId); renderHiddenColumnsList(); renderMonthlyTable();
+            }
+          }
+          draggedColId = null;
+        });
+        th.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          const rect = th.getBoundingClientRect();
+          const mid = rect.left + rect.width / 2;
+          th.classList.toggle("drop-left", e.clientX < mid);
+          th.classList.toggle("drop-right", e.clientX >= mid);
+        });
+        th.addEventListener("dragleave", () => th.classList.remove("drop-left", "drop-right"));
+        th.addEventListener("drop", (e) => {
+          e.preventDefault();
+          const targetId = th.getAttribute("data-col-id");
+          th.classList.remove("drop-left", "drop-right");
+          if (!draggedColId || draggedColId === targetId) return;
+          const rect = th.getBoundingClientRect();
+          const insertBefore = e.clientX < rect.left + rect.width / 2;
+          columnOrder = columnOrder.filter(id => id !== draggedColId);
+          const targetIdx = columnOrder.indexOf(targetId);
+          columnOrder.splice(insertBefore ? targetIdx : targetIdx + 1, 0, draggedColId);
+          renderMonthlyTable();
+        });
+      });
+
+      tbody.innerHTML = rows.map(r => {
+        const cells = visibleCols.map(c => {
+          switch (c.id) {
+            case "label": return `<td class="py-2.5 px-3 font-semibold text-slate-900 whitespace-nowrap">${r.label}</td>`;
+            case "herd": return `<td class="py-2.5 px-3 text-center whitespace-nowrap">${r.herdTotal} <span class="text-[10px] text-slate-400">(3+${r.growingCount})</span></td>`;
+            case "salesCount": return `<td class="py-2.5 px-3 text-center font-semibold ${r.salesCount > 0 ? "text-emerald-700" : "text-slate-300"}">${r.salesCount > 0 ? r.salesCount : "—"}</td>`;
+            case "feedKg": return `<td class="py-2.5 px-3 text-right whitespace-nowrap text-slate-600">${Math.round(r.feedKg)} kg</td>`;
+            case "feedCost": return `<td class="py-2.5 px-3 text-right whitespace-nowrap text-rose-600">${money(r.feedCost)}</td>`;
+            case "salary": return `<td class="py-2.5 px-3 text-right whitespace-nowrap text-slate-600">${money(r.salary)}</td>`;
+            case "exceptional": return `<td class="py-2.5 px-3 text-right whitespace-nowrap ${r.exceptional > 0 ? "text-amber-700 font-semibold" : "text-slate-300"}">${r.exceptional > 0 ? money(r.exceptional) : "—"}</td>`;
+            case "revenue": return `<td class="py-2.5 px-3 text-right whitespace-nowrap font-semibold ${r.revenue > 0 ? "text-emerald-600" : "text-slate-300"}">${r.revenue > 0 ? money(r.revenue) : "—"}</td>`;
+            case "flux": return `<td class="py-2.5 px-3 text-right whitespace-nowrap font-semibold ${r.flux >= 0 ? "text-emerald-700" : "text-rose-600"}">${money(r.flux)}</td>`;
+            case "balance": return `<td class="py-2.5 px-3 text-right whitespace-nowrap font-bold text-slate-900">${money(r.balance)}</td>`;
+            case "apport": return `<td class="py-2.5 px-3 text-right whitespace-nowrap font-bold ${r.apport > 0 ? "text-amber-600 bg-amber-50/70" : "text-slate-300"}">${r.apport > 0 ? money(r.apport) : "—"}</td>`;
+            default: return "";
+          }
+        }).join("");
+        return `<tr class="hover:bg-slate-50 transition">${cells}</tr>`;
+      }).join("");
+    }
+
+    function populateApportSelectors() {
+      const startSel = document.getElementById("apportStartMonth");
+      const endSel = document.getElementById("apportEndMonth");
+      if (!startSel || !endSel) return;
+      const options = PROJECTION.map((r, i) => `<option value="${i}">${r.label}</option>`).join("");
+      startSel.innerHTML = options;
+      endSel.innerHTML = options;
+      startSel.value = "0";
+      endSel.value = String(PROJECTION.length - 1);
+    }
+
+    function updateApportSimulator() {
+      const startSel = document.getElementById("apportStartMonth");
+      const endSel = document.getElementById("apportEndMonth");
+      if (!startSel || !endSel) return;
+      let startIdx = parseInt(startSel.value, 10) || 0;
+      let endIdx = parseInt(endSel.value, 10) || (PROJECTION.length - 1);
+      if (startIdx > endIdx) [startIdx, endIdx] = [endIdx, startIdx];
+
+      const slice = PROJECTION.slice(startIdx, endIdx + 1);
+      let total = 0, deficitMonths = 0, peak = 0, peakLabel = "—";
+      for (const r of slice) {
+        if (r.apport > 0) { total += r.apport; deficitMonths++; if (r.apport > peak) { peak = r.apport; peakLabel = r.label; } }
+      }
+      document.getElementById("apportTotalSum").textContent = money(total);
+      document.getElementById("apportDeficitMonths").textContent = `${deficitMonths} mois`;
+      document.getElementById("apportPeakValue").textContent = money(peak);
+      document.getElementById("apportPeakMonth").textContent = peakLabel;
+    }
+
+    function updateDashboard(year = "all") {
+      currentSelectedYear = year;
+      const filtered = year === "all" ? PROJECTION : PROJECTION.filter(r => String(r.year) === String(year));
+      document.getElementById("periodExpenses").textContent = money(filtered.reduce((s, r) => s + r.totalExpenses, 0));
+      document.getElementById("periodRevenue").textContent = money(filtered.reduce((s, r) => s + r.revenue, 0));
+      document.getElementById("periodApports").textContent = money(filtered.reduce((s, r) => s + r.apport, 0));
+      document.getElementById("periodEndBalance").textContent = money(filtered.length ? filtered[filtered.length - 1].balance : 0);
+      renderFinanceChart(filtered);
+      renderMonthlyTable();
+      updateApportSimulator();
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      PROJECTION = computeMonthlyProjection();
+      renderRationInputsGrid();
+      updateBatchKPIs();
+      renderRationChart();
+      renderBatchesTimeline();
+      populateApportSelectors();
+      renderHiddenColumnsList();
+      updateDashboard("all");
+
+      const modeSciBtn = document.getElementById("modeScientificBtn");
+      const modeManBtn = document.getElementById("modeManualBtn");
+      modeSciBtn.addEventListener("click", () => {
+        rationMode = "scientific"; modeSciBtn.classList.add("active"); modeManBtn.classList.remove("active");
+        renderRationInputsGrid(); PROJECTION = computeMonthlyProjection(); updateBatchKPIs(); renderRationChart(); updateDashboard(currentSelectedYear);
+      });
+      modeManBtn.addEventListener("click", () => {
+        rationMode = "manual"; modeManBtn.classList.add("active"); modeSciBtn.classList.remove("active");
+        renderRationInputsGrid(); PROJECTION = computeMonthlyProjection(); updateBatchKPIs(); renderRationChart(); updateDashboard(currentSelectedYear);
+      });
+
+      document.getElementById("resetRationsBtn").addEventListener("click", () => {
+        manualRations = RATION_PHASES.reduce((acc, p) => { acc[p.id] = p.current; return acc; }, {});
+        renderRationInputsGrid(); PROJECTION = computeMonthlyProjection(); updateBatchKPIs(); renderRationChart(); updateDashboard(currentSelectedYear);
+      });
+
+      const wastePercentInput = document.getElementById("wastePercentInput");
+      if (wastePercentInput) {
+        wastePercentInput.addEventListener("input", (e) => {
+          const val = parseFloat(e.target.value);
+          if (isNaN(val) || val < 0 || val > 100) return;
+          wastePercent = val; WASTE_MARGIN = 1 + wastePercent / 100;
+          renderRationInputsGrid(); PROJECTION = computeMonthlyProjection(); updateBatchKPIs(); renderRationChart(); updateDashboard(currentSelectedYear);
+        });
+      }
+
+      const reservePercentInput = document.getElementById("reservePercentInput");
+      if (reservePercentInput) {
+        reservePercentInput.addEventListener("input", (e) => {
+          const val = parseFloat(e.target.value);
+          if (isNaN(val) || val < 0 || val > 100) return;
+          reservePercent = val;
+          PROJECTION = computeMonthlyProjection();
+          updateDashboard(currentSelectedYear);
+        });
+      }
+
+      const pigletsInput = document.getElementById("pigletsInput");
+      const pigletsError = document.getElementById("pigletsError");
+      const timelinePigletsInput = document.getElementById("timelinePigletsInput");
+
+      const applyPiglets = () => {
+        if (!pigletsInput) return;
+        const val = parseInt(pigletsInput.value, 10);
+        if (isNaN(val) || val < 1) {
+          if (pigletsError) pigletsError.classList.remove("hidden");
+          return;
+        }
+        if (pigletsError) pigletsError.classList.add("hidden");
+        if (timelinePigletsInput) timelinePigletsInput.value = String(val);
+        pigletsPerBatch = val;
+        PROJECTION = computeMonthlyProjection();
+        updateBatchKPIs();
+        renderBatchesTimeline();
+        updateDashboard(currentSelectedYear);
+      };
+
+      document.getElementById("applyPigletsBtn")?.addEventListener("click", applyPiglets);
+      pigletsInput?.addEventListener("input", applyPiglets);
+      pigletsInput?.addEventListener("keydown", (e) => { if (e.key === "Enter") applyPiglets(); });
+
+      const applyTimelinePiglets = () => {
+        if (!timelinePigletsInput) return;
+        const val = parseInt(timelinePigletsInput.value, 10);
+        if (isNaN(val) || val < 1) return;
+        if (pigletsError) pigletsError.classList.add("hidden");
+        if (pigletsInput) pigletsInput.value = String(val);
+        pigletsPerBatch = val;
+        PROJECTION = computeMonthlyProjection();
+        updateBatchKPIs();
+        renderBatchesTimeline();
+        updateDashboard(currentSelectedYear);
+      };
+
+      document.getElementById("applyTimelinePigletsBtn")?.addEventListener("click", applyTimelinePiglets);
+      timelinePigletsInput?.addEventListener("input", applyTimelinePiglets);
+      timelinePigletsInput?.addEventListener("keydown", (e) => { if (e.key === "Enter") applyTimelinePiglets(); });
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          updateDashboard(btn.getAttribute("data-year"));
+        });
+      });
+
+      ["filterFeed", "filterSalary", "filterExcept"].forEach(id => {
+        document.getElementById(id)?.addEventListener("change", () => {
+          PROJECTION = computeMonthlyProjection();
+          updateDashboard(currentSelectedYear);
+        });
+      });
+
+      document.querySelectorAll(".year-multi-cb").forEach(cb => {
+        cb.addEventListener("change", () => {
+          const y = parseInt(cb.value, 10);
+          if (cb.checked) selectedTableYears.add(y); else selectedTableYears.delete(y);
+          renderMonthlyTable();
+        });
+      });
+      document.getElementById("selectAllYearsBtn").addEventListener("click", () => {
+        selectedTableYears = new Set([2027, 2028, 2029, 2030]);
+        document.querySelectorAll(".year-multi-cb").forEach(cb => cb.checked = true);
+        renderMonthlyTable();
+      });
+
+      const dropzone = document.getElementById("hiddenColumnsDropzone");
+      dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag-over"); });
+      dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
+      dropzone.addEventListener("drop", (e) => {
+        e.preventDefault(); dropzone.classList.remove("drag-over");
+        if (draggedColId && columnOrder.filter(id => !hiddenColumns.has(id)).length > 1) {
+          hiddenColumns.add(draggedColId); renderHiddenColumnsList(); renderMonthlyTable();
+        }
+      });
+
+      document.getElementById("apportStartMonth").addEventListener("change", updateApportSimulator);
+      document.getElementById("apportEndMonth").addEventListener("change", updateApportSimulator);
+    });
+  </script>
+</body>
+</html>
