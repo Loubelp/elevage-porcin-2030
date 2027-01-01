@@ -335,11 +335,18 @@
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <div>
           <h2 class="text-lg font-bold text-slate-900">Tableau Mensuel Interactif (2027–2030)</h2>
-          <p class="text-xs sm:text-sm text-slate-500">Glissez-déposez les en-têtes de colonnes pour réorganiser l'affichage. Cliquez sur un en-tête pour trier si besoin.</p>
+          <p class="text-xs sm:text-sm text-slate-500">Glissez-déposez les en-têtes de colonnes pour réorganiser l'affichage ou déposez-les dans la zone ci-dessous pour les masquer.</p>
         </div>
         <button id="btnResetCols" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition">
           Réinitialiser l'ordre des colonnes
         </button>
+      </div>
+
+      <!-- Zone Colonnes masquées (drag & drop) -->
+      <div id="hiddenColumnsZone"
+        class="mb-4 p-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 flex flex-wrap items-center gap-2 text-xs text-slate-600 transition">
+        <span class="font-semibold text-slate-500">Colonnes masquées (glissez un titre ici ou hors du tableau pour masquer, cliquez pour restaurer) :</span>
+        <div id="hiddenColumnsList" class="flex flex-wrap items-center gap-1.5"></div>
       </div>
 
       <div class="table-scroll overflow-x-auto border border-slate-200 rounded-xl">
@@ -437,6 +444,7 @@
     let manualRations = RATION_PHASES.map(p => p.manual);
     let sciRations = RATION_PHASES.map(p => p.sci);
     let columnOrder = JSON.parse(JSON.stringify(DEFAULT_COLUMNS));
+    let hiddenColumnIds = [];
 
     let reserveScenarios = [
       { id: "sc0", label: "0 % (Démarrage)", percent: 0, startKey: "2027-01" },
@@ -1095,32 +1103,78 @@
           : `Portées présentes en ${getSelectedPeriodLabel()} — Modifiez la date de saillie en haut à droite de chaque portée : la mise bas (+114 j), le sevrage (+40 j) et le début des ventes (+210 j) se recalculent automatiquement.`;
       }
 
-      container.innerHTML = relevantBatches.map(b => `
-        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-          <div class="flex items-center justify-between gap-2 mb-2.5">
-            <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[11px] font-bold">${b.id}</span>
-            <div class="text-right">
-              <span class="block text-[9px] font-bold uppercase tracking-wider text-indigo-600 mb-0.5">Date de saillie</span>
-              <input type="date" value="${b.mating.toISOString().slice(0, 10)}" data-batch-idx="${b.idx}"
-                class="batch-mating-input text-[11px] font-semibold px-2 py-1 border border-indigo-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500 outline-none" />
+      if (container) {
+        const modalBatches = selectedYears.includes("ALL")
+          ? batchBirths.map((b, idx) => {
+              const mb = parseUTCDate(b.date);
+              return { ...b, idx, mb, mating: addDays(mb, -114), wean: addDays(mb, 40), saleStart: addDays(mb, 210) };
+            })
+          : relevantBatches;
+
+        container.innerHTML = modalBatches.length ? modalBatches.map(b => `
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col gap-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-extrabold">${b.id}</span>
+              <div class="text-right">
+                <label class="block text-[10px] font-bold text-indigo-700 mb-0.5">Date de saillie</label>
+                <input type="date" value="${b.mating.toISOString().slice(0, 10)}" data-batch-idx="${b.idx}"
+                  class="mating-date-input px-2 py-1 text-xs font-bold border border-indigo-300 bg-white rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 text-[11px] bg-white rounded-lg p-2 border border-slate-200/70">
+              <div>
+                <p class="text-slate-400 font-semibold text-[10px]">Mise bas (+114 j)</p>
+                <p class="font-bold text-rose-600">${formatDateFR(b.mb)}</p>
+              </div>
+              <div>
+                <p class="text-slate-400 font-semibold text-[10px]">Sevrage (+40 j)</p>
+                <p class="font-bold text-amber-600">${formatDateFR(b.wean)}</p>
+              </div>
+              <div>
+                <p class="text-slate-400 font-semibold text-[10px]">Ventes (+210 j)</p>
+                <p class="font-bold text-emerald-600">${formatDateFR(b.saleStart)}</p>
+              </div>
             </div>
           </div>
-          <div class="space-y-1 text-[11px] text-slate-600">
-            <p>Mise bas (Saillie+114j) : <strong class="text-slate-900">${b.mb.toISOString().slice(0, 10)}</strong></p>
-            <p>Sevrage (MB+40j) : <strong class="text-slate-900">${b.wean.toISOString().slice(0, 10)}</strong></p>
-            <p>Début ventes (MB+210j) : <strong class="text-emerald-700">${b.saleStart.toISOString().slice(0, 10)}</strong></p>
-          </div>
-        </div>
-      `).join("");
+        `).join("") : `<p class="text-xs text-slate-400 col-span-full py-4 text-center">Aucune portée active sur la période sélectionnée.</p>`;
 
-      container.querySelectorAll(".batch-mating-input").forEach(input => {
-        input.addEventListener("change", e => {
-          if (!e.target.value) return;
-          const idx = Number(e.target.dataset.batchIdx);
-          const newMating = parseUTCDate(e.target.value);
-          const newBirth = addDays(newMating, 114);
-          batchBirths[idx].date = newBirth.toISOString().slice(0, 10);
-          refreshAll();
+        container.querySelectorAll(".mating-date-input").forEach(input => {
+          input.addEventListener("change", e => {
+            const idx = Number(e.target.dataset.batchIdx);
+            if (!e.target.value) return;
+            const newMating = parseUTCDate(e.target.value);
+            const newBirth = addDays(newMating, 114);
+            batchBirths[idx].date = newBirth.toISOString().slice(0, 10);
+            refreshAll();
+          });
+        });
+      }
+    }
+
+    function renderHiddenColumnsZone() {
+      const list = document.getElementById("hiddenColumnsList");
+      if (!list) return;
+      if (hiddenColumnIds.length === 0) {
+        list.innerHTML = `<span class="text-[11px] text-slate-400 italic">Aucune</span>`;
+        return;
+      }
+      list.innerHTML = hiddenColumnIds.map(id => {
+        const col = columnOrder.find(c => c.id === id) || DEFAULT_COLUMNS.find(c => c.id === id);
+        if (!col) return "";
+        return `
+          <button type="button" data-restore-col-id="${col.id}"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-slate-300 text-slate-700 font-bold text-[11px] hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 transition shadow-sm">
+            <span>${col.label}</span>
+            <span class="text-emerald-600 font-extrabold">+</span>
+          </button>
+        `;
+      }).join("");
+
+      list.querySelectorAll("[data-restore-col-id]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.restoreColId;
+          hiddenColumnIds = hiddenColumnIds.filter(x => x !== id);
+          renderMonthlyTable();
         });
       });
     }
@@ -1129,15 +1183,18 @@
       const thead = document.getElementById("monthlyTableHead");
       const tbody = document.getElementById("monthlyTableBody");
       const filtered = getFilteredRows();
+      const visibleCols = columnOrder.filter(col => !hiddenColumnIds.includes(col.id));
 
-      thead.innerHTML = `<tr>${columnOrder.map(col => `
+      renderHiddenColumnsZone();
+
+      thead.innerHTML = `<tr>${visibleCols.map(col => `
         <th draggable="true" data-col-id="${col.id}"
           class="col-draggable py-3 px-3 whitespace-nowrap ${col.align === "right" ? "text-right" : col.align === "center" ? "text-center" : "text-left"}">${col.label}</th>
       `).join("")}</tr>`;
 
       tbody.innerHTML = filtered.map(r => `
         <tr class="hover:bg-slate-50/80 transition">
-          ${columnOrder.map(col => {
+          ${visibleCols.map(col => {
             switch (col.id) {
               case "label": return `<td class="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">${r.label}</td>`;
               case "herd": return `<td class="py-2.5 px-3 text-center whitespace-nowrap text-slate-700"><strong>${r.herdTotal}</strong> <span class="text-slate-400">(3+${r.growingCount})</span></td>`;
@@ -1171,6 +1228,7 @@
           const toIdx = columnOrder.findIndex(c => c.id === colId);
           const [moved] = columnOrder.splice(fromIdx, 1);
           columnOrder.splice(toIdx, 0, moved);
+          draggedColId = null;
           renderMonthlyTable();
         });
       });
@@ -1279,8 +1337,30 @@
 
       document.getElementById("btnResetCols").addEventListener("click", () => {
         columnOrder = JSON.parse(JSON.stringify(DEFAULT_COLUMNS));
+        hiddenColumnIds = [];
         renderMonthlyTable();
       });
+
+      const hiddenZone = document.getElementById("hiddenColumnsZone");
+      if (hiddenZone) {
+        hiddenZone.addEventListener("dragover", e => {
+          e.preventDefault();
+          hiddenZone.classList.add("border-emerald-500", "bg-emerald-50/60");
+        });
+        hiddenZone.addEventListener("dragleave", () => {
+          hiddenZone.classList.remove("border-emerald-500", "bg-emerald-50/60");
+        });
+        hiddenZone.addEventListener("drop", e => {
+          e.preventDefault();
+          hiddenZone.classList.remove("border-emerald-500", "bg-emerald-50/60");
+          if (!draggedColId) return;
+          if (!hiddenColumnIds.includes(draggedColId)) {
+            hiddenColumnIds.push(draggedColId);
+          }
+          draggedColId = null;
+          renderMonthlyTable();
+        });
+      }
 
       // Filtres cliquables sur la légende de la frise
       const syncGanttFilterButtons = () => {
